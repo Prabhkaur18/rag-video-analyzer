@@ -1,54 +1,70 @@
 # RAG Video Analyzer
 
-A full-stack RAG chatbot that ingests two social media videos (YouTube + Instagram Reel), embeds their transcripts into a vector DB, and lets you chat with the data — with streaming responses, source citations, and conversation memory.
+A full-stack RAG chatbot that ingests two videos (a YouTube video and an Instagram Reel), stores their content in a vector database, and lets you chat about them with streaming answers, source citations and conversation memory.
+
+**Live demo:** https://rag-video-analyzer-tjzp.onrender.com
+(Hosted on Render's free tier, so the first request can take about a minute while the server wakes up.)
+
+## Features
+
+- Paste a YouTube link and an Instagram Reel link
+- Transcript and metadata ingestion (title, creator, views, likes, comments, engagement rate)
+- Retrieval-augmented chat with source citations
+- Token-by-token streaming answers
+- Conversation memory within a session
 
 ## Stack
 
-| Layer | Choice | Why |
-|---|---|---|
-| Frontend | React | Fast SPA, CRA for zero-config |
-| Backend | FastAPI | Async Python, great SSE support |
-| Orchestration | LangChain (chunking + retrieval) | Industry standard, flexible |
-| Embeddings | OpenAI `text-embedding-3-small` | Best quality/cost ratio at $0.02/1M tokens |
-| Vector DB | ChromaDB (local persistent) | Zero infra, free, production-ready |
-| LLM | GPT-4o-mini | ~10× cheaper than GPT-4o, 90%+ quality |
-| Transcripts | youtube-transcript-api + yt-dlp | Free, no API key for YT captions |
+| Layer | Choice |
+|---|---|
+| Frontend | React |
+| Backend | FastAPI (Python) |
+| Chunking | LangChain `RecursiveCharacterTextSplitter` |
+| Embeddings | ChromaDB default embedding function (runs locally, no API key) |
+| Vector DB | ChromaDB (persistent) |
+| LLM | `openai/gpt-oss-20b` via Groq |
+| Transcripts and metadata | `youtube-transcript-api`, `yt-dlp` |
+| Hosting | Render (backend web service, frontend static site) |
 
-## Architecture
-
-```
-User → React Frontend
-         ↓ POST /ingest
-      FastAPI Backend
-         ↓ fetch transcript + metadata
-      youtube-transcript-api / yt-dlp
-         ↓ chunk (500 tokens, 80 overlap)
-      LangChain RecursiveCharacterTextSplitter
-         ↓ embed (text-embedding-3-small)
-      ChromaDB (persisted to ./chroma_store)
-         ↓ SSE stream /chat
-      GPT-4o-mini ← retrieved chunks (top-6 cosine)
-         ↓
-      Streaming tokens + source citations → Frontend
-```
-
-## Engagement Rate Formula
+## How it works
 
 ```
-ER = (likes + comments) / views × 100
+User -> React frontend
+          | POST /ingest
+       FastAPI backend
+          | fetch transcript + metadata
+       youtube-transcript-api / yt-dlp
+          | chunk (size 500, overlap 80)
+       LangChain RecursiveCharacterTextSplitter
+          | embed + store
+       ChromaDB
+          | /chat: retrieve top 6 chunks by similarity
+       Groq (gpt-oss-20b), streamed
+          |
+       Tokens + source citations -> frontend
 ```
 
-## Setup
+## Engagement rate
+
+```
+ER = (likes + comments) / views x 100
+```
+
+## Run locally
+
+Backend:
 
 ```bash
-# Backend
 cd backend
 cp .env.example .env
-# Add your OPENAI_API_KEY to .env
+# put your GROQ_API_KEY in .env
 pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
+```
 
-# Frontend
+Frontend:
+
+```bash
 cd frontend
 npm install
 npm start
@@ -56,32 +72,9 @@ npm start
 
 Open http://localhost:3000
 
-## Scalability at 1000 creators/day
+## Limitations
 
-### Cost breakdown (per video pair)
-- Embeddings: ~3000 tokens × $0.02/1M = **~$0.00006**
-- LLM (5 chat turns × ~1500 tokens): **~$0.003**
-- **Total per session: ~$0.003**
-- **1000 sessions/day: ~$3/day**
-
-### Scale strategy
-1. **ChromaDB → Qdrant Cloud** for multi-node horizontal scaling
-2. **Redis** for session memory instead of in-process dict
-3. **Celery + Redis** queue for async ingest (yt-dlp is slow)
-4. **Whisper on GPU** (RunPod/Modal) for Instagram audio transcription
-5. **CDN cache** YouTube embeds, rate-limit per session
-
-## Trade-offs
-
-- ChromaDB is single-node; swap for Qdrant/Pinecone at 10K+ daily sessions
-- Instagram metadata is limited without official API (yt-dlp public extraction only)
-- YouTube engagement stats require YouTube Data API v3 key (added to .env)
-
-## Commits
-
-- `init`: project scaffold
-- `feat: ingest pipeline` — transcript fetch + metadata + engagement rate
-- `feat: vector DB` — ChromaDB embed + chunk with LangChain splitter
-- `feat: RAG chain` — retrieval + GPT-4o-mini streaming
-- `feat: frontend` — React UI with video cards + streaming chat
-- `fix: SSE streaming` — proper async generator for token-by-token output
+- **Instagram:** only metadata (creator, caption, likes, comments, hashtags) is fetched. Transcripts are not generated, so chat answers about the Reel are limited to that metadata.
+- **YouTube stats:** `yt-dlp` is often blocked on cloud servers, so on the hosted demo the title may show as "Unknown Title" and views/likes as 0. They work when run locally.
+- **Storage:** on Render's free tier, stored data is wiped when the service restarts or sleeps, so videos need to be ingested again.
+- **Scale:** ChromaDB is single-node. A managed vector DB (for example Qdrant) and a background job queue for ingestion would be the next steps for heavier use.
