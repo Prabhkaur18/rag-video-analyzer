@@ -27,7 +27,9 @@ function VideoCard({ meta, label }) {
   const er = Number(meta?.engagement_rate || 0);
   const duration = Number(meta?.duration || 0);
 
-  const fmt = (n) => n >= 1000000
+  const fmt = (n) => n >= 1000000000
+    ? (n / 1000000000).toFixed(1) + 'B'
+    : n >= 1000000
     ? (n / 1000000).toFixed(1) + 'M'
     : n >= 1000 ? (n / 1000).toFixed(1) + 'K' : String(n);
   const full = (n) => n > 0 ? n.toLocaleString('en-IN') : 'N/A';
