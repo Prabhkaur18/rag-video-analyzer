@@ -131,15 +131,22 @@ async def chat_with_memory(
         model="openai/gpt-oss-20b",
         messages=[{"role": "user", "content": prompt}],
         temperature=0.3,
-        max_tokens=1200,
+        max_tokens=4000,
+        reasoning_effort="low",
         stream=True,
     )
 
     async for chunk in stream:
+        if not chunk.choices:
+            continue
         delta = chunk.choices[0].delta.content or ""
         if delta:
             full_response += delta
             yield {"type": "token", "content": delta}
+
+    if not full_response.strip():
+        full_response = "I couldn't put together an answer this time. Please try asking again, or rephrase the question."
+        yield {"type": "token", "content": full_response}
 
     sources = [
         {
