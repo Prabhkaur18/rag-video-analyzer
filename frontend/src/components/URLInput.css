@@ -175,3 +175,35 @@
 .feature-icon { font-size: 1.1rem; color: var(--accent); }
 .feature-label { font-size: 0.82rem; font-weight: 700; color: var(--text); }
 .feature-desc { font-size: 0.72rem; color: var(--muted); line-height: 1.5; }
+
+/* Comparison mode toggle */
+.mode-toggle {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 22px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.mode-option {
+  flex: 1;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.mode-option:hover { color: var(--accent); }
+.mode-option.active {
+  background: var(--accent);
+  color: #fff;
+}
+@media (max-width: 560px) {
+  .mode-toggle { flex-direction: column; }
+}

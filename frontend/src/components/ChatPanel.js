@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import './ChatPanel.css';
 
 const SUGGESTED = [
@@ -15,7 +17,9 @@ function Message({ msg }) {
     <div className={`message message--${isUser ? 'user' : 'assistant'}`}>
       <div className="message-role">{isUser ? '[YOU]' : '[AI]'}</div>
       <div className="message-body">
-        <div className="message-text">{msg.content}</div>
+        <div className={`message-text ${isUser ? '' : 'markdown'}`}>
+          {isUser ? msg.content : <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>}
+        </div>
         {!isUser && msg.sources && msg.sources.length > 0 && (
           <div className="message-sources">
             <div className="sources-label">// sources</div>

@@ -10,7 +10,7 @@ const SESSION_ID = uuidv4();
 export default function App() {
   const [phase, setPhase] = useState('input');
   const [videoData, setVideoData] = useState({ a: null, b: null });
-  const [urls, setUrls] = useState({ yt: '', ig: '' });
+  const [urls, setUrls] = useState({ a: '', b: '', mode: 'yt-ig' });
   const [error, setError] = useState(null);
   const [loadingMsg, setLoadingMsg] = useState('');
   const [dark, setDark] = useState(false);
@@ -19,20 +19,23 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
   }, [dark]);
 
-  const handleIngest = useCallback(async (youtubeUrl, instagramUrl) => {
+  const handleIngest = useCallback(async (urlA, urlB, mode = 'yt-ig') => {
     setPhase('loading');
     setError(null);
-    setUrls({ yt: youtubeUrl, ig: instagramUrl });
+    setUrls({ a: urlA, b: urlB, mode });
     setLoadingMsg('Fetching transcripts and metadata...');
     try {
       const res = await fetch('https://rag-video-analyzer-7euf.onrender.com/ingest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ youtube_url: youtubeUrl, instagram_url: instagramUrl, session_id: SESSION_ID })
+        body: JSON.stringify({ url_a: urlA, url_b: urlB, youtube_url: urlA, instagram_url: urlB, session_id: SESSION_ID })
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.detail || 'Something went wrong');
+        const detail = Array.isArray(err.detail)
+          ? err.detail.map(d => d.msg || JSON.stringify(d)).join('; ')
+          : err.detail;
+        throw new Error(detail || 'Something went wrong');
       }
       const data = await res.json();
       setVideoData({ a: data.video_a, b: data.video_b });
@@ -52,9 +55,9 @@ export default function App() {
     setError(null);
   }, []);
 
-  const handleReload = useCallback(async (newYt, newIg) => {
+  const handleReload = useCallback(async (newA, newB, mode) => {
     await fetch(`https://rag-video-analyzer-7euf.onrender.com/session/${SESSION_ID}`, { method: 'DELETE' });
-    await handleIngest(newYt, newIg);
+    await handleIngest(newA, newB, mode);
   }, [handleIngest]);
 
   return (
@@ -80,7 +83,7 @@ export default function App() {
       </header>
 
       <main className="app-main">
-        {phase === 'input' && <URLInput onSubmit={handleIngest} error={error} initialYt={urls.yt} initialIg={urls.ig} />}
+        {phase === 'input' && <URLInput onSubmit={handleIngest} error={error} initialA={urls.a} initialB={urls.b} initialMode={urls.mode} />}
         {phase === 'loading' && (
           <div className="loading-screen">
             <div className="loading-spinner" />

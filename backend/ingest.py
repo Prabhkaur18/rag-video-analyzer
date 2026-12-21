@@ -29,6 +29,68 @@ def extract_youtube_id(url: str) -> str:
             return m.group(1)
     raise ValueError(f"Could not extract YouTube ID from: {url}")
 
+async def fetch_thumbnail_data_url(thumb_url: str) -> str:
+    if not thumb_url:
+        return ""
+    try:
+        import base64
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
+            r = await client.get(thumb_url, headers={"User-Agent": "Mozilla/5.0"})
+            if r.status_code == 200 and r.content:
+                ctype = r.headers.get("content-type", "image/jpeg").split(";")[0]
+                return f"data:{ctype};base64,{base64.b64encode(r.content).decode()}"
+    except Exception as e:
+        print(f"Thumbnail fetch error: {e}")
+    return ""
+
+def parse_iso_duration(d: str) -> int:
+    m = re.match(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", d or "")
+    if not m:
+        return 0
+    days, h, mi, sec = (int(x) if x else 0 for x in m.groups())
+    return days * 86400 + h * 3600 + mi * 60 + sec
+
+async def fetch_youtube_api(video_id: str) -> dict:
+    """Official YouTube Data API v3 - works from cloud servers where yt-dlp gets blocked."""
+    key = os.environ.get("YOUTUBE_API_KEY", "")
+    if not key:
+        return {}
+    base = "https://www.googleapis.com/youtube/v3"
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            r = await client.get(f"{base}/videos", params={
+                "part": "snippet,statistics,contentDetails", "id": video_id, "key": key})
+            items = r.json().get("items", [])
+            if not items:
+                return {}
+            v = items[0]
+            sn, st = v.get("snippet", {}), v.get("statistics", {})
+            out = {
+                "title": sn.get("title"),
+                "creator": sn.get("channelTitle"),
+                "description": sn.get("description", ""),
+                "upload_date": (sn.get("publishedAt", "")[:10].replace("-", "")) or "N/A",
+                "views": int(st.get("viewCount", 0)),
+                "likes": int(st.get("likeCount", 0)),
+                "comments": int(st.get("commentCount", 0)),
+                "duration": parse_iso_duration(v.get("contentDetails", {}).get("duration", "")),
+                "hashtags": [f"#{t}" for t in sn.get("tags", [])[:10]],
+            }
+            thumbs = sn.get("thumbnails", {})
+            for size in ("maxres", "standard", "high", "medium", "default"):
+                if size in thumbs:
+                    out["thumbnail"] = thumbs[size]["url"]
+                    break
+            ch = await client.get(f"{base}/channels", params={
+                "part": "statistics", "id": sn.get("channelId", ""), "key": key})
+            ch_items = ch.json().get("items", [])
+            if ch_items and not ch_items[0]["statistics"].get("hiddenSubscriberCount"):
+                out["follower_count"] = int(ch_items[0]["statistics"].get("subscriberCount", 0))
+            return out
+    except Exception as e:
+        print(f"YouTube API error: {e}")
+        return {}
+
 async def fetch_youtube_metadata(video_id: str) -> dict:
     title = "Unknown Title"
     author = "Unknown Creator"
@@ -37,6 +99,9 @@ async def fetch_youtube_metadata(video_id: str) -> dict:
     comments = 0
     upload_date = "N/A"
     duration = 0
+    follower_count = "N/A"
+    description = ""
+    thumbnail = f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
 
     # Try yt-dlp for full stats (views, likes, comments)
     try:
@@ -54,9 +119,36 @@ async def fetch_youtube_metadata(video_id: str) -> dict:
             comments = info.get("comment_count") or 0
             upload_date = info.get("upload_date", "N/A")
             duration = info.get("duration") or 0
+            follower_count = info.get("channel_follower_count") or "N/A"
+            description = info.get("description") or ""
+            thumbnail = info.get("thumbnail") or thumbnail
+        else:
+            print(f"yt-dlp YouTube failed: {result.stderr[-300:]}")
     except Exception as e:
         print(f"yt-dlp YouTube error: {e}")
-        # Fallback to oembed for title/author
+
+    # yt-dlp is often blocked on cloud hosts - use the official API when a key is set
+    if views == 0:
+        api = await fetch_youtube_api(video_id)
+        if api:
+            title = api.get("title") or title
+            author = api.get("creator") or author
+            description = api.get("description") or description
+            upload_date = api.get("upload_date") or upload_date
+            views = api.get("views") or views
+            likes = api.get("likes") or likes
+            comments = api.get("comments") or comments
+            duration = api.get("duration") or duration
+            follower_count = api.get("follower_count") or follower_count
+            thumbnail = api.get("thumbnail") or thumbnail
+            api_tags = api.get("hashtags", [])
+        else:
+            api_tags = []
+    else:
+        api_tags = []
+
+    # Last resort for title/creator
+    if title == "Unknown Title":
         try:
             oembed_url = f"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={video_id}&format=json"
             async with httpx.AsyncClient(timeout=15) as client:
@@ -84,16 +176,18 @@ async def fetch_youtube_metadata(video_id: str) -> dict:
         "url": f"https://www.youtube.com/watch?v={video_id}",
         "title": title,
         "creator": author,
-        "follower_count": "N/A",
+        "follower_count": follower_count,
+        "thumbnail": thumbnail,
+        "description": description[:500],
         "views": views,
         "likes": likes,
         "comments": comments,
         "engagement_rate": engagement_rate,
-        "hashtags": [],
+        "hashtags": list(dict.fromkeys(re.findall(r"#\w+", description) + api_tags))[:10],
         "upload_date": upload_date,
         "duration": duration,
         "transcript": transcript,
-        "note": "Stats via yt-dlp. Subscriber count needs YouTube Data API v3."
+        "note": "Stats via yt-dlp."
     }
 
 async def fetch_instagram_metadata(url: str) -> dict:
@@ -109,6 +203,8 @@ async def fetch_instagram_metadata(url: str) -> dict:
         "title": f"Instagram Reel ({shortcode or 'unknown'})",
         "creator": "N/A",
         "follower_count": "N/A",
+        "thumbnail": "",
+        "description": "",
         "views": 0,
         "likes": 0,
         "comments": 0,
@@ -144,6 +240,9 @@ async def fetch_instagram_metadata(url: str) -> dict:
                 meta["engagement_rate"] = round((meta["likes"] + meta["comments"]) / meta["views"] * 100, 4)
             if desc:
                 meta["transcript"] = f"[Caption]: {desc}"
+                meta["description"] = desc[:500]
+            meta["follower_count"] = info.get("channel_follower_count") or "N/A"
+            meta["thumbnail"] = await fetch_thumbnail_data_url(info.get("thumbnail", ""))
     except Exception as e:
         meta["note"] += f" | yt-dlp error: {str(e)}"
 

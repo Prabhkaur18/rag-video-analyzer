@@ -216,3 +216,61 @@
   cursor: pointer;
 }
 .url-cancel-btn:hover { border-color: var(--danger); color: var(--danger); }
+
+/* Thumbnail */
+.card-thumb {
+  position: relative;
+  display: block;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+  aspect-ratio: 16/9;
+  box-shadow: var(--shadow);
+}
+.card-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.25s; }
+.card-thumb:hover img { transform: scale(1.03); }
+.card-thumb-placeholder {
+  width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.75rem; color: var(--muted);
+  border: 1px dashed var(--border); border-radius: 8px;
+}
+.thumb-play {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 46px; height: 46px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 1rem;
+  opacity: 0.85; transition: opacity 0.2s;
+}
+.card-thumb:hover .thumb-play { opacity: 1; }
+.thumb-duration {
+  position: absolute; right: 8px; bottom: 8px;
+  padding: 2px 6px; border-radius: 4px;
+  background: rgba(0, 0, 0, 0.75); color: #fff;
+  font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600;
+}
+
+/* Full details list */
+.card-details {
+  display: flex; flex-direction: column;
+  border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+}
+.detail-row {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 7px 12px; font-size: 0.76rem;
+  border-bottom: 1px solid var(--border);
+}
+.detail-row:last-child { border-bottom: none; }
+.detail-row:nth-child(odd) { background: var(--surface); }
+.detail-label {
+  color: var(--muted); font-weight: 600;
+  font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.06em;
+}
+.detail-value { color: var(--text); font-weight: 600; text-align: right; word-break: break-word; }
+
+.card-description { display: flex; flex-direction: column; gap: 4px; }
+.card-description p {
+  margin: 0; font-size: 0.76rem; line-height: 1.55; color: var(--text);
+  white-space: pre-wrap; max-height: 120px; overflow-y: auto;
+}

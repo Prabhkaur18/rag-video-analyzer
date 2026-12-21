@@ -26,9 +26,21 @@ app.add_middleware(
 sessions: dict = {}
 
 class IngestRequest(BaseModel):
-    youtube_url: str
-    instagram_url: str
     session_id: str
+    url_a: Optional[str] = None
+    url_b: Optional[str] = None
+    # legacy field names (YouTube vs Instagram only)
+    youtube_url: Optional[str] = None
+    instagram_url: Optional[str] = None
+
+
+def detect_platform(url: str) -> str:
+    u = (url or "").lower()
+    if "youtube.com" in u or "youtu.be" in u:
+        return "youtube"
+    if "instagram.com" in u:
+        return "instagram"
+    raise ValueError(f"Unsupported URL (use a YouTube or Instagram link): {url}")
 
 class ChatRequest(BaseModel):
     session_id: str
@@ -36,9 +48,18 @@ class ChatRequest(BaseModel):
 
 @app.post("/ingest")
 async def ingest(req: IngestRequest):
+    url_a = req.url_a or req.youtube_url
+    url_b = req.url_b or req.instagram_url
+    if not url_a or not url_b:
+        raise HTTPException(status_code=400, detail="Please provide two video URLs.")
     try:
-        video_a = await ingest_video(req.youtube_url, video_id="A", platform="youtube")
-        video_b = await ingest_video(req.instagram_url, video_id="B", platform="instagram")
+        platform_a = detect_platform(url_a)
+        platform_b = detect_platform(url_b)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    try:
+        video_a = await ingest_video(url_a, video_id="A", platform=platform_a)
+        video_b = await ingest_video(url_b, video_id="B", platform=platform_b)
         sessions[req.session_id] = {
             "video_a": video_a,
             "video_b": video_b,
