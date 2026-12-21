@@ -5,6 +5,12 @@ A full-stack RAG chatbot that ingests any two videos (YouTube vs Instagram, YouT
 **Live demo:** https://rag-video-analyzer-tjzp.onrender.com
 (Hosted on Render's free tier, so the first request can take about a minute while the server wakes up.)
 
+![Start screen with the three comparison modes](docs/home.jpg)
+
+![Two videos compared side by side](docs/compare.jpg)
+
+![RAG chat answering with a table and cited sources](docs/chat.jpg)
+
 ## Features
 
 - Three comparison modes: YouTube vs Instagram, YouTube vs YouTube, Instagram vs Instagram
