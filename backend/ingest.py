@@ -190,6 +190,58 @@ async def fetch_youtube_metadata(video_id: str) -> dict:
         "note": "Stats via yt-dlp."
     }
 
+APIFY_ACTOR = "apify~instagram-scraper"
+
+async def run_apify(client: httpx.AsyncClient, token: str, payload: dict) -> list:
+    r = await client.post(
+        f"https://api.apify.com/v2/acts/{APIFY_ACTOR}/run-sync-get-dataset-items",
+        params={"token": token},
+        json=payload,
+    )
+    if r.status_code >= 400:
+        print(f"Apify error {r.status_code}: {r.text[:300]}")
+        return []
+    data = r.json()
+    return data if isinstance(data, list) else []
+
+async def fetch_instagram_apify(url: str) -> dict:
+    """Full reel stats (views, duration, followers) via Apify's free-tier Instagram scraper."""
+    token = os.environ.get("APIFY_TOKEN", "")
+    if not token:
+        return {}
+    try:
+        async with httpx.AsyncClient(timeout=180) as client:
+            items = await run_apify(client, token, {
+                "directUrls": [url], "resultsType": "posts", "resultsLimit": 1})
+            if not items or items[0].get("error"):
+                return {}
+            post = items[0]
+            username = post.get("ownerUsername", "")
+            out = {
+                "creator": post.get("ownerFullName") or username or "N/A",
+                "username": username,
+                "views": int(post.get("videoPlayCount") or post.get("videoViewCount") or 0),
+                "likes": max(int(post.get("likesCount") or 0), 0),
+                "comments": int(post.get("commentsCount") or 0),
+                "duration": round(float(post.get("videoDuration") or 0)),
+                "description": post.get("caption") or "",
+                "hashtags": [f"#{h.lstrip('#')}" for h in (post.get("hashtags") or [])][:10],
+                "thumbnail_url": post.get("displayUrl") or "",
+            }
+            ts = post.get("timestamp") or ""
+            out["upload_date"] = ts[:10].replace("-", "") if ts else "N/A"
+
+            if username:
+                profile = await run_apify(client, token, {
+                    "directUrls": [f"https://www.instagram.com/{username}/"],
+                    "resultsType": "details", "resultsLimit": 1})
+                if profile and profile[0].get("followersCount") is not None:
+                    out["follower_count"] = int(profile[0]["followersCount"])
+            return out
+    except Exception as e:
+        print(f"Apify fetch error: {e}")
+        return {}
+
 async def fetch_instagram_metadata(url: str) -> dict:
     shortcode = None
     m = re.search(r"(?:reel|p)\/([A-Za-z0-9_-]+)", url)
@@ -215,6 +267,28 @@ async def fetch_instagram_metadata(url: str) -> dict:
         "transcript": "[Instagram transcript requires yt-dlp + Whisper audio transcription in production]",
         "note": "Instagram API requires app review. yt-dlp + Whisper handles transcripts at scale."
     }
+
+    # Preferred source: Apify (full stats). Falls back to yt-dlp below if unavailable.
+    apify = await fetch_instagram_apify(url)
+    if apify:
+        username = apify.get("username") or ""
+        meta.update({
+            "title": f"Video by {username}" if username else meta["title"],
+            "creator": apify["creator"],
+            "follower_count": apify.get("follower_count", "N/A"),
+            "views": apify["views"],
+            "likes": apify["likes"],
+            "comments": apify["comments"],
+            "duration": apify["duration"],
+            "upload_date": apify["upload_date"],
+            "description": apify["description"][:500],
+            "hashtags": apify["hashtags"],
+            "note": "Stats via Apify Instagram scraper.",
+        })
+        if apify["description"]:
+            meta["transcript"] = f"[Caption]: {apify['description']}"
+        meta["thumbnail"] = await fetch_thumbnail_data_url(apify["thumbnail_url"])
+        return meta
 
     try:
         import subprocess, json as _json

@@ -68,9 +68,9 @@ function VideoCard({ meta, label }) {
       <div className="card-creator">by {meta?.creator || 'Unknown'}</div>
 
       <div className="card-stats">
-        <StatPill label="Views" value={fmt(views)} />
-        <StatPill label="Likes" value={fmt(likes)} />
-        <StatPill label="Comments" value={fmt(comments)} />
+        <StatPill label="Views" value={views > 0 ? fmt(views) : 'N/A'} />
+        <StatPill label="Likes" value={likes > 0 ? fmt(likes) : 'N/A'} />
+        <StatPill label="Comments" value={comments > 0 ? fmt(comments) : 'N/A'} />
         <StatPill label="ER%" value={er > 0 ? er.toFixed(3) + '%' : 'N/A'} highlight={er > 0} />
       </div>
 
