@@ -160,13 +160,19 @@ async def fetch_youtube_metadata(video_id: str) -> dict:
             pass
 
     # Get transcript
+    def _get(t, key, default=0):
+        return t.get(key, default) if isinstance(t, dict) else getattr(t, key, default)
+
     try:
-        transcript_list = YouTubeTranscriptApi().fetch(video_id)
-        transcript = " ".join([t["text"] for t in transcript_list])
+        transcript_list = list(YouTubeTranscriptApi().fetch(video_id))
+        transcript = " ".join(str(_get(t, "text", "")) for t in transcript_list)
         if duration == 0 and transcript_list:
-            duration = int(transcript_list[-1]["start"] + transcript_list[-1].get("duration", 0))
+            last = transcript_list[-1]
+            duration = int(_get(last, "start") + _get(last, "duration"))
     except Exception as e:
-        transcript = f"[Transcript unavailable: {str(e)}]"
+        # Often blocked on cloud hosts - don't embed the error text, use the description instead
+        print(f"YouTube transcript unavailable: {str(e)[:200]}")
+        transcript = f"[Description]: {description}" if description else "[No transcript available]"
 
     engagement_rate = round((likes + comments) / views * 100, 4) if views > 0 else 0.0
 
