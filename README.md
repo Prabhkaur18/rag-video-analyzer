@@ -82,6 +82,7 @@ Open http://localhost:3000
 ## Limitations
 
 - **Instagram:** reels are transcribed with Groq Whisper (files up to 24 MB). Reels with no speech fall back to the caption.
+- **YouTube transcripts:** YouTube blocks caption downloads from cloud hosts, so on the hosted demo the chat uses each YouTube video's title, stats and description. Full transcripts work when the backend runs locally.
 - **Without API keys:** stats fall back to `yt-dlp`, which is often blocked on cloud servers, so some fields show N/A.
 - **Storage:** on Render's free tier, stored data is wiped when the service restarts or sleeps, so videos need to be ingested again.
 - **Scale:** ChromaDB is single-node. A managed vector DB (for example Qdrant) and a background job queue for ingestion would be the next steps for heavier use.
