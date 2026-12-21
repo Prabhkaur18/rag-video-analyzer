@@ -9,7 +9,7 @@ A full-stack RAG chatbot that ingests any two videos (YouTube vs Instagram, YouT
 
 - Three comparison modes: YouTube vs Instagram, YouTube vs YouTube, Instagram vs Instagram
 - Video cards with thumbnail and full details: creator, followers, upload date, duration, views, likes, comments, engagement rate, caption and hashtags
-- Transcript and metadata ingestion
+- Transcript and metadata ingestion, with Whisper speech-to-text for Instagram reels
 - Retrieval-augmented chat with source citations
 - Token-by-token streaming answers
 - Conversation memory within a session
@@ -26,6 +26,7 @@ A full-stack RAG chatbot that ingests any two videos (YouTube vs Instagram, YouT
 | Embeddings | ChromaDB default embedding function (runs locally, no API key) |
 | Vector DB | ChromaDB (persistent) |
 | LLM | `openai/gpt-oss-20b` via Groq |
+| Speech-to-text | Whisper (`whisper-large-v3-turbo`) via Groq, for Instagram reels |
 | Transcripts and metadata | YouTube Data API v3, Apify Instagram scraper, `youtube-transcript-api`, `yt-dlp` (fallback) |
 | Hosting | Render (backend web service, frontend static site) |
 
@@ -80,7 +81,7 @@ Open http://localhost:3000
 
 ## Limitations
 
-- **Instagram:** reel transcripts are not generated (no speech-to-text yet), so chat answers about a Reel use its stats and caption.
+- **Instagram:** reels are transcribed with Groq Whisper (files up to 24 MB). Reels with no speech fall back to the caption.
 - **Without API keys:** stats fall back to `yt-dlp`, which is often blocked on cloud servers, so some fields show N/A.
 - **Storage:** on Render's free tier, stored data is wiped when the service restarts or sleeps, so videos need to be ingested again.
 - **Scale:** ChromaDB is single-node. A managed vector DB (for example Qdrant) and a background job queue for ingestion would be the next steps for heavier use.

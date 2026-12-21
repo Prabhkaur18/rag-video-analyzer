@@ -190,6 +190,46 @@ async def fetch_youtube_metadata(video_id: str) -> dict:
         "note": "Stats via yt-dlp."
     }
 
+MAX_AUDIO_BYTES = 24 * 1024 * 1024  # Groq free tier accepts files up to 25 MB
+
+async def transcribe_video_url(video_url: str) -> str:
+    """Download a short video and transcribe its speech with Groq Whisper (free tier)."""
+    key = os.environ.get("GROQ_API_KEY", "")
+    if not video_url or not key:
+        return ""
+    try:
+        data = bytearray()
+        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
+            async with client.stream("GET", video_url, headers={"User-Agent": "Mozilla/5.0"}) as r:
+                if r.status_code != 200:
+                    print(f"Video download failed: HTTP {r.status_code}")
+                    return ""
+                async for chunk in r.aiter_bytes():
+                    data.extend(chunk)
+                    if len(data) > MAX_AUDIO_BYTES:
+                        print("Video too large to transcribe")
+                        return ""
+        from groq import AsyncGroq
+        groq = AsyncGroq(api_key=key)
+        result = await groq.audio.transcriptions.create(
+            file=("reel.mp4", bytes(data)),
+            model="whisper-large-v3-turbo",
+            response_format="json",
+        )
+        text = result if isinstance(result, str) else getattr(result, "text", "")
+        return (text or "").strip()
+    except Exception as e:
+        print(f"Transcription error: {e}")
+        return ""
+
+def build_reel_transcript(spoken: str, caption: str) -> str:
+    parts = []
+    if spoken:
+        parts.append(f"[Spoken transcript]: {spoken}")
+    if caption:
+        parts.append(f"[Caption]: {caption}")
+    return "\n\n".join(parts)
+
 APIFY_ACTOR = "apify~instagram-scraper"
 
 async def run_apify(client: httpx.AsyncClient, token: str, payload: dict) -> list:
@@ -227,6 +267,7 @@ async def fetch_instagram_apify(url: str) -> dict:
                 "description": post.get("caption") or "",
                 "hashtags": [f"#{h.lstrip('#')}" for h in (post.get("hashtags") or [])][:10],
                 "thumbnail_url": post.get("displayUrl") or "",
+                "video_url": post.get("videoUrl") or "",
             }
             ts = post.get("timestamp") or ""
             out["upload_date"] = ts[:10].replace("-", "") if ts else "N/A"
@@ -264,7 +305,7 @@ async def fetch_instagram_metadata(url: str) -> dict:
         "hashtags": [],
         "upload_date": "N/A",
         "duration": 0,
-        "transcript": "[Instagram transcript requires yt-dlp + Whisper audio transcription in production]",
+        "transcript": "[No transcript available]",
         "note": "Instagram API requires app review. yt-dlp + Whisper handles transcripts at scale."
     }
 
@@ -285,9 +326,15 @@ async def fetch_instagram_metadata(url: str) -> dict:
             "hashtags": apify["hashtags"],
             "note": "Stats via Apify Instagram scraper.",
         })
-        if apify["description"]:
-            meta["transcript"] = f"[Caption]: {apify['description']}"
-        meta["thumbnail"] = await fetch_thumbnail_data_url(apify["thumbnail_url"])
+        spoken, thumb = await asyncio.gather(
+            transcribe_video_url(apify["video_url"]),
+            fetch_thumbnail_data_url(apify["thumbnail_url"]),
+        )
+        transcript = build_reel_transcript(spoken, apify["description"])
+        if transcript:
+            meta["transcript"] = transcript
+        meta["has_spoken_transcript"] = bool(spoken)
+        meta["thumbnail"] = thumb
         return meta
 
     try:
@@ -313,8 +360,12 @@ async def fetch_instagram_metadata(url: str) -> dict:
             if meta["views"] > 0 and (meta["likes"] + meta["comments"]) > 0:
                 meta["engagement_rate"] = round((meta["likes"] + meta["comments"]) / meta["views"] * 100, 4)
             if desc:
-                meta["transcript"] = f"[Caption]: {desc}"
                 meta["description"] = desc[:500]
+            spoken = await transcribe_video_url(info.get("url", ""))
+            transcript = build_reel_transcript(spoken, desc)
+            if transcript:
+                meta["transcript"] = transcript
+            meta["has_spoken_transcript"] = bool(spoken)
             meta["follower_count"] = info.get("channel_follower_count") or "N/A"
             meta["thumbnail"] = await fetch_thumbnail_data_url(info.get("thumbnail", ""))
     except Exception as e:
