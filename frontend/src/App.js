@@ -65,7 +65,7 @@ export default function App() {
       <header className="app-header">
         <div className="header-inner">
           <div className="logo">
-            <span className="logo-icon">▲</span>
+            <img className="logo-icon" src={`${process.env.PUBLIC_URL}/logo.svg`} alt="" />
             video<span>rag</span>
           </div>
           <div className="header-meta">

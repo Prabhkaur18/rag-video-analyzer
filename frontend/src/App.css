@@ -29,7 +29,7 @@
   gap: 6px;
 }
 .logo span { color: var(--accent); }
-.logo-icon { color: var(--accent); font-size: 0.85rem; }
+.logo-icon { width: 26px; height: 26px; display: block; margin-right: 4px; }
 
 .header-meta {
   display: flex;
